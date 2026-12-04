@@ -1,0 +1,7 @@
+# install only what you need
+boto3>=1.35                      # EKS
+google-cloud-container>=2.50     # GKE
+google-auth>=2.30                # GKE
+azure-identity>=1.17             # AKS
+azure-mgmt-containerservice>=30  # AKS
+anthropic>=0.40                  # optional: plain-English summary in reports

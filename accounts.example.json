@@ -1,0 +1,25 @@
+{
+  "accounts": [
+    {
+      "name": "acme-prod",
+      "cloud": "eks",
+      "regions": ["eu-central-1", "ap-south-1"],
+      "role_arn": "arn:aws:iam::111122223333:role/eks-upgrader-CLUSTERNAME",
+      "external_id_env": "ACME_EXTERNAL_ID"
+    },
+    {
+      "name": "globex-prod",
+      "cloud": "gke",
+      "project": "globex-prod-123456",
+      "impersonate_service_account": "k8s-upgrader@globex-prod-123456.iam.gserviceaccount.com"
+    },
+    {
+      "name": "initech-prod",
+      "cloud": "aks",
+      "subscription_id": "00000000-0000-0000-0000-000000000000",
+      "tenant_id": "00000000-0000-0000-0000-000000000000",
+      "client_id": "00000000-0000-0000-0000-000000000000",
+      "client_secret_env": "INITECH_CLIENT_SECRET"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Lets the EKS upgrade provider read one EKS cluster and (only if enabled) run an
+  approved upgrade. Delete this stack to revoke all access immediately.
+
+Parameters:
+  ProviderAccountId:
+    Type: String
+    Description: AWS account ID of the upgrade provider (given to you by the provider).
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: Secret shared with the provider; prevents confused-deputy misuse.
+  ClusterName:
+    Type: String
+    Description: The EKS cluster to be upgraded.
+  EnableUpgrade:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: Keep "false" for read-only audits. Set "true" only during an approved upgrade window.
+
+Conditions:
+  CanUpgrade: !Equals [!Ref EnableUpgrade, "true"]
+
+Resources:
+  UpgraderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "eks-upgrader-${ClusterName}"
+      MaxSessionDuration: 14400
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${ProviderAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+
+  ReadPolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref UpgraderRole
+      PolicyName: eks-upgrader-read
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - eks:DescribeCluster
+              - eks:DescribeClusterVersions
+              - eks:ListInsights
+              - eks:DescribeInsight
+              - eks:ListNodegroups
+              - eks:DescribeNodegroup
+              - eks:ListFargateProfiles
+              - eks:ListAddons
+              - eks:DescribeAddon
+              - eks:DescribeAddonVersions
+              - eks:DescribeUpdate
+              - eks:ListUpdates
+              - eks:AccessKubernetesApi
+              - ec2:DescribeSubnets
+              - sts:GetCallerIdentity
+            Resource: "*"
+
+  UpgradePolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: CanUpgrade
+    Properties:
+      RoleName: !Ref UpgraderRole
+      PolicyName: eks-upgrader-upgrade
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - eks:UpdateClusterVersion
+              - eks:UpdateAddon
+              - eks:UpdateNodegroupVersion
+            Resource:
+              - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:cluster/${ClusterName}"
+              - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/${ClusterName}/*/*"
+              - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:addon/${ClusterName}/*/*"
+
+  # Read-only Kubernetes access (needs cluster authentication mode API or API_AND_CONFIG_MAP).
+  ClusterAccess:
+    Type: AWS::EKS::AccessEntry
+    Properties:
+      ClusterName: !Ref ClusterName
+      PrincipalArn: !GetAtt UpgraderRole.Arn
+      AccessPolicies:
+        - PolicyArn: arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy
+          AccessScope:
+            Type: cluster
+
+Outputs:
+  RoleArn:
+    Description: Send this ARN to the provider.
+    Value: !GetAtt UpgraderRole.Arn
